@@ -150,6 +150,7 @@ a:hover { color: var(--link-hover); }
 .search-results li a:hover,
 .search-results li a.active { background: var(--blue-bg); }
 .sr-title { font-weight: 600; font-size: 14px; }
+.sr-related { font-size: 12px; color: var(--muted); }
 .sr-path { font-size: 12px; color: var(--muted); }
 .sr-snippet { font-size: 13px; color: var(--ink-soft); }
 .sr-snippet mark { background: #ffe9a8; color: inherit; padding: 0 1px; }

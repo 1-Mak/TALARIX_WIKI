@@ -13,9 +13,8 @@
   var aliases = [
     { pattern: /очеред[ьи]\s+задач[аи]?/g, token: "zzqueue" },
     { pattern: /(?:^|[^a-zа-я0-9])(?:рм|рабоч(?:ее|ем|его|их)\s+мест(?:о|е|а|ах))(?=$|[^a-zа-я0-9])/g, token: "zzworkplace" },
-    { pattern: /(?:^|[^a-zа-я0-9])(?:км|код(?:а|ов|ы)?\s+маркировки|datamatrix)(?=$|[^a-zа-я0-9])/g, token: "zzmarkcode" },
-    { pattern: /(?:предпечать|предварительн(?:ая|ой|ую)\s+печать|типографи[яию])/g, token: "zzpreprint" },
-    { pattern: /(?:отчет\s+о\s+нанесении|нанесение\s+кодов)/g, token: "zzapplication" }
+    { pattern: /(?:^|[^a-zа-я0-9])(?:км|код(?:а|ов|ы)?\s+маркировки)(?=$|[^a-zа-я0-9])/g, token: "zzmarkcode" },
+    { pattern: /(?:предпечать|предварительн(?:ая|ой|ую)\s+печать)/g, token: "zzpreprint" }
   ];
   function searchText(s) {
     var value = norm(s), extra = [];
@@ -33,6 +32,18 @@
       value = value.replace(a.pattern, " " + a.token + " ");
     });
     return value.split(/[^a-zа-я0-9]+/i).filter(Boolean);
+  }
+
+  // Связанные темы не заменяют запрос и идут после прямых совпадений.
+  function relatedTerms(q) {
+    var value = norm(q).trim();
+    if (/^типографи[яию]$/.test(value)) return ["zzpreprint"];
+    if (/^(предпечать|предварительная печать)$/.test(value)) return ["типограф"];
+    if (value === "datamatrix") return ["zzmarkcode"];
+    if (/^(км|код маркировки)$/.test(value)) return ["datamatrix"];
+    if (value === "нанесение кодов") return ["отчет о нанесении"];
+    if (value === "отчет о нанесении") return ["нанесение кодов"];
+    return [];
   }
 
   /* ---------- Поиск ---------- */
@@ -109,15 +120,30 @@
       results.push({ e: e, score: score });
     });
     results.sort(function (a, b) { return b.score - a.score; });
+    var related = [];
+    var relatedKeys = relatedTerms(q);
+    var directUrls = {};
+    results.forEach(function (r) { directUrls[r.e.url] = true; });
+    if (relatedKeys.length) {
+      entries.forEach(function (e) {
+        if (!directUrls[e.url] && relatedKeys.some(function (t) { return e.text.indexOf(t) >= 0; })) {
+          related.push({ e: e, score: e.weight, related: true });
+        }
+      });
+      related.sort(function (a, b) { return b.score - a.score; });
+    }
     var seen = {};
     var out = [];
-    results.forEach(function (r) {
+    var directLimit = related.length ? 9 : 12;
+    results.concat(related).forEach(function (r) {
+      if (!r.related && out.length >= directLimit) return;
+      if (out.length >= 12) return;
       var key = r.e.url;
       if (seen[key]) return;
       seen[key] = true;
-      out.push(r.e);
+      out.push(Object.assign({}, r.e, { related: !!r.related }));
     });
-    return out.slice(0, 12);
+    return out;
   }
 
   function closePanel() {
@@ -146,6 +172,7 @@
       res.forEach(function (e, i) {
         html += '<li role="option" id="sr-opt-' + i + '"><a href="' + e.url + '">' +
           '<span class="sr-title">' + e.title.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</span> " +
+          (e.related ? '<span class="sr-related">Связанная тема</span> ' : '') +
           '<span class="sr-path">' + e.path.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</span>" +
           '<span class="sr-snippet">' + snippet(e.full, tokens) + "</span></a></li>";
       });
